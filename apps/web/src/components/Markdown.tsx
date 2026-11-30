@@ -20,14 +20,18 @@ const components: Components = {
 
 const plugins = [remarkGfm, remarkBreaks];
 
+/** Kept in compact previews; headings, lists, tables and the like become their plain text. */
+const INLINE_ELEMENTS = ['p', 'br', 'strong', 'em', 'del', 'code', 'a'];
+
 /**
  * Markdown as written by hand or by Claude: GitHub flavor (tables, task lists, bare links) with every
  * line break kept, so plain-text notes look as typed. Raw HTML is shown as text, never rendered.
+ * `inline` keeps only emphasis, code and links, for line-clamped previews.
  */
-export function Markdown({ text, className = '' }: { text: string; className?: string }) {
+export function Markdown({ text, className = '', inline = false }: { text: string; className?: string; inline?: boolean }) {
   return (
-    <div className={`markdown ${className}`}>
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
+    <div className={`markdown ${inline ? 'markdown-inline' : ''} ${className}`}>
+      <ReactMarkdown remarkPlugins={plugins} components={components} {...(inline ? { allowedElements: INLINE_ELEMENTS, unwrapDisallowed: true } : {})}>
         {text}
       </ReactMarkdown>
     </div>

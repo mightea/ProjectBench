@@ -1,6 +1,7 @@
 import type { BuyGroup, BuyOverview, ItemWithContext } from '@projectbench/core/schemas';
 import { useState } from 'react';
 import { CalendarIcon, ExternalIcon } from '../components/icons.tsx';
+import { Markdown } from '../components/Markdown.tsx';
 import { ProjectTile } from '../components/ProjectTile.tsx';
 import { QueryFallback } from '../components/QueryFallback.tsx';
 import { TagFilter } from '../components/TagFilter.tsx';
@@ -217,13 +218,13 @@ function BasketItem({ item, look, navigate }: { item: ItemWithContext; look: Loo
       <span className="mt-[3px]">
         <ProjectTile project={look(item.projectId)} size={14} />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <a {...appLink(`/projects/${item.projectId}`, navigate)} className="text-[15px] leading-snug font-medium hover:underline">
           {item.text}
         </a>
         <span className="text-xs text-muted">{[item.projectTitle, qty].filter(Boolean).join(' · ')}</span>
-        {item.note && <span className="line-clamp-2 text-xs text-ink-soft">{item.note}</span>}
-      </span>
+        {item.note && <Markdown inline text={item.note} className="line-clamp-2 text-xs text-ink-soft" />}
+      </div>
       <span className="flex shrink-0 flex-col items-end">
         {link?.price != null && <span className="text-sm font-semibold whitespace-nowrap">{formatPrice(link.price * (item.quantity ?? 1), link.currency)}</span>}
         {link && (
@@ -263,12 +264,13 @@ function NeedsShopProject({ items, project, navigate }: { items: ItemWithContext
         {shown.map((item) => {
           const qty = formatQuantity(item.quantity, item.unit);
           const detail = item.note ?? qty;
+          const detailClass = 'line-clamp-2 text-xs text-muted';
           return (
             <li key={item.id} className="flex min-h-13 items-center gap-2.5 border-b border-line-soft py-1 pr-1.5 pl-3.5">
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5">
                 <span className="text-[15px] leading-snug font-medium">{item.text}</span>
-                {detail && <span className="line-clamp-2 text-xs text-muted">{detail}</span>}
-              </span>
+                {item.note ? <Markdown inline text={item.note} className={detailClass} /> : detail && <span className={detailClass}>{detail}</span>}
+              </div>
               <a {...appLink(`/projects/${item.projectId}`, navigate)} aria-label={`Add shop link: ${item.text}`} className="flex h-11 shrink-0 items-center px-3 text-[13px] font-semibold whitespace-nowrap text-accent-ink">
                 + Link
               </a>

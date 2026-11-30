@@ -26,4 +26,12 @@ describe('Markdown', () => {
     expect(container.querySelector('a[href^="javascript"]')).toBeNull();
     expect(screen.getByRole('link', { name: 'plan' }).getAttribute('href')).toBe('https://example.com/plan.png');
   });
+
+  it('keeps only emphasis, code and links in inline mode', () => {
+    const { container } = render(<Markdown inline text={'## Heading\n\n- **bold** item\n- [link](https://example.com)\n\n| a |\n| - |\n| b |'} />);
+    expect(container.querySelector('h2, ul, li, table')).toBeNull();
+    expect(screen.getByText('bold').tagName).toBe('STRONG');
+    expect(screen.getByRole('link', { name: 'link' })).toBeTruthy();
+    expect(container.textContent).toContain('Heading');
+  });
 });

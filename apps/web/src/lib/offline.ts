@@ -10,7 +10,7 @@ const CACHE_VERSION = '4';
 export const THUMBNAIL_CACHE = 'projectbench-thumbnails';
 
 /** Read views kept on the device. API tokens and search results are never stored. */
-const OFFLINE_QUERIES = new Set(['auth', 'projects', 'project', 'tags', 'agenda', 'buy']);
+const OFFLINE_QUERIES = new Set(['auth', 'projects', 'project', 'tags', 'agenda', 'buy', 'youtube']);
 
 /**
  * Must outlive MAX_AGE, or restored queries are dropped. Infinity sets no timer: a finite value

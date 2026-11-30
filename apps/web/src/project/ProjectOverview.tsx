@@ -85,7 +85,7 @@ export function UpNext({ project, onDone }: { project: ProjectDetail; onDone: (i
       <p key={step.id} className="animate-rise text-base leading-snug font-semibold">
         {step.text}
       </p>
-      {step.note && <p className="line-clamp-3 text-[13px] leading-snug text-muted">{step.note}</p>}
+      {step.note && <Markdown inline text={step.note} className="line-clamp-3 text-[13px] leading-snug text-muted" />}
       {after.length > 0 && (
         <ol className="flex flex-col gap-0.5 text-[13px] text-muted">
           {after.map((s) => (

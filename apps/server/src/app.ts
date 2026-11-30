@@ -18,6 +18,7 @@ import {
   validateApiToken,
   validateOAuthAccessToken,
   validateSession,
+  YoutubePreviews,
   type ClientMetadataFetcher,
   type Db,
 } from '@projectbench/core';
@@ -36,6 +37,7 @@ import { ChallengeStore, passkeyLoginRoutes, passkeyRoutes, type PasskeyDeps } f
 import { FailureLimiter } from './rate-limit.ts';
 import { apiRoutes } from './routes.ts';
 import { uploadLinks, uploadRoutes, UploadTickets } from './uploads.ts';
+import { youtubeRoutes } from './youtube.ts';
 
 export const SESSION_COOKIE = 'pb_session';
 
@@ -47,11 +49,14 @@ export interface AppDeps {
   limiter?: FailureLimiter;
   /** Replaces the network fetch of OAuth client metadata in tests. */
   fetchClientMetadata?: ClientMetadataFetcher;
+  /** Replaces the YouTube preview fetcher in tests. */
+  youtube?: YoutubePreviews;
 }
 
-export function createApp({ db, config, limiter = new FailureLimiter(), fetchClientMetadata }: AppDeps) {
+export function createApp({ db, config, limiter = new FailureLimiter(), fetchClientMetadata, youtube }: AppDeps) {
   const app = new Hono();
   const files = config.filesDir ? new FileStore(config.filesDir) : undefined;
+  const previews = youtube ?? new YoutubePreviews(config.filesDir ? join(config.filesDir, 'youtube') : undefined);
   const publicOrigin = config.publicUrl ? new URL(config.publicUrl).origin : undefined;
 
   app.use(secureHeaders({ contentSecurityPolicy: undefined }));
@@ -174,6 +179,7 @@ export function createApp({ db, config, limiter = new FailureLimiter(), fetchCli
   app.get('/api/session', (c) => c.json({ authenticated: true }));
   app.route('/api/passkeys', passkeyRoutes(passkeyDeps));
   app.route('/api/oauth', oauthApiRoutes(db, oauth, pendingAuthorizations));
+  app.route('/api/youtube', youtubeRoutes(previews));
   app.route('/api', apiRoutes(db, files));
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
