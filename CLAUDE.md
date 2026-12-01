@@ -16,7 +16,8 @@ apps/mcp-stdio  stdio bridge to /mcp; never opens the database
 ```
 
 - All business rules live in `packages/core/src/services/`. REST routes and MCP tools (`apps/server/src/mcp.ts`) are thin adapters that call these services, so app and Claude behave the same.
-- MCP uses revocable bearer tokens (`api_tokens`, SHA-256 hashed). Keep destructive tools out of MCP.
+- MCP uses revocable bearer tokens (`api_tokens`, SHA-256 hashed). MCP may delete items and notes only (`destructiveHint`);
+  their delete logs the full row in `activity.diff`. Keep project, checklist and attachment deletes out of MCP.
 - `packages/core/src/schemas.ts` holds input schemas and API types. It must stay browser-safe (no Node/db imports); the web app imports it via `@projectbench/core/schemas`.
 - Every write runs in a transaction that also updates the FTS `search` table and the `activity` log (`actor: 'app' | 'mcp'`).
 - Manual ordering uses fractional-index `sort_key` strings (`keyAt()` in `services/context.ts`); moves take a `position` index among siblings.
