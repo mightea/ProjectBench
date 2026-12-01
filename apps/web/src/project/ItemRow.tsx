@@ -1,8 +1,10 @@
-import type { ChecklistItem, ChecklistKind, ItemLink, ItemState } from '@projectbench/core/schemas';
+import { youtubeId, type ChecklistItem, type ChecklistKind, type ItemLink, type ItemState } from '@projectbench/core/schemas';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { KeyboardEventHandler } from 'react';
 import { BoxIcon, CheckIcon, ExternalIcon, GripIcon } from '../components/icons.tsx';
+import { Markdown } from '../components/Markdown.tsx';
+import { YoutubeCard, YoutubeCards } from '../components/YoutubeCard.tsx';
 import { dueTone, dueToneClass, formatDue, formatPrice, formatQuantity } from '../lib/format.ts';
 
 export function nextState(kind: ChecklistKind, state: ItemState): ItemState {
@@ -36,6 +38,19 @@ export function StateMark({ state }: { state: ItemState }) {
 }
 
 export function LinkChips({ links }: { links: ItemLink[] }) {
+  const videos = [...new Set(links.flatMap((l) => youtubeId(l.url) ?? []))];
+  const shops = links.filter((l) => !youtubeId(l.url));
+  return (
+    <>
+      {videos.map((id) => (
+        <YoutubeCard key={id} id={id} />
+      ))}
+      {shops.length > 0 && <ShopChips links={shops} />}
+    </>
+  );
+}
+
+function ShopChips({ links }: { links: ItemLink[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {links.map((l) => (
@@ -126,11 +141,19 @@ export function ItemRow({ item, kind, onToggle, onOpen, className = '' }: Props)
           </span>
         ))}
         {item.note && (
-          <button type="button" onClick={onOpen} className="self-start rounded-lg bg-ground px-2.5 py-1.5 text-left text-[13px] leading-snug text-ink">
-            {kind === 'clarify' ? <span className="font-semibold">Answer: </span> : null}
-            {item.note}
-          </button>
+          // Links in the note open on their own; a tap elsewhere opens the item like its title does.
+          // The title is the button for keyboards and screen readers, so this box is not focusable.
+          <div
+            onClick={(e) => {
+              if (!pending && !(e.target as Element).closest('a')) onOpen();
+            }}
+            className="flex cursor-pointer flex-col gap-0.5 self-start rounded-lg bg-ground px-2.5 py-1.5 text-[13px] leading-snug text-ink"
+          >
+            {kind === 'clarify' && <span className="font-semibold">Answer</span>}
+            <Markdown text={item.note} className="[&_code]:bg-surface" />
+          </div>
         )}
+        {item.note && <YoutubeCards text={item.note} />}
         {showLinks && <LinkChips links={item.links} />}
       </div>
 

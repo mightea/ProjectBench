@@ -7,3 +7,4 @@ export * as schema from './schema.ts';
 export * from './schemas.ts';
 export * from './services/index.ts';
 export * from './settings.ts';
+export * from './youtube.ts';

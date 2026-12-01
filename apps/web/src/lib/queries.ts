@@ -379,3 +379,18 @@ export function useCreateProject() {
     },
   });
 }
+
+export interface YoutubeInfo {
+  title: string | null;
+  author: string | null;
+}
+
+/** Title and channel of a linked YouTube video, looked up by the server. */
+export function useYoutubeInfo(id: string) {
+  return useQuery({
+    queryKey: ['youtube', id],
+    queryFn: () => api.get<YoutubeInfo>(`/api/youtube/${encodeURIComponent(id)}`),
+    staleTime: 7 * 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+}

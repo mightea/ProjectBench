@@ -389,3 +389,41 @@ export interface BuyOverview {
   byProject: BuyGroup[];
   ordered: ItemWithContext[];
 }
+
+// --- YouTube links ------------------------------------------------------------
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com']);
+const YOUTUBE_PATHS = new Set(['shorts', 'embed', 'live', 'v']);
+
+export const isYoutubeId = (id: string) => YOUTUBE_ID.test(id);
+
+/** The video id of a YouTube watch, short, embed or live link; null for anything else. */
+export function youtubeId(address: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const host = url.hostname.toLowerCase();
+  const segments = url.pathname.split('/').filter(Boolean);
+  let id: string | null | undefined = null;
+  if (host === 'youtu.be') id = segments[0];
+  else if (YOUTUBE_HOSTS.has(host)) {
+    if (segments[0] === 'watch') id = url.searchParams.get('v');
+    else if (segments[0] && YOUTUBE_PATHS.has(segments[0])) id = segments[1];
+  }
+  return id && YOUTUBE_ID.test(id) ? id : null;
+}
+
+/** Distinct video ids of the YouTube links in a text, in order of appearance. */
+export function youtubeIds(text: string): string[] {
+  const ids = new Set<string>();
+  for (const [match] of text.matchAll(/https?:\/\/[^\s<>()[\]"'`]+/g)) {
+    const id = youtubeId(match.replace(/[.,;:!?]+$/, ''));
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}

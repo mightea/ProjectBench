@@ -29,10 +29,10 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/files\//, /^\/mcp/, /^\/oauth\//, /^\/\.well-known\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // Thumbnails seen online stay readable offline. Full files are not kept on the device.
+        // Thumbnails seen online, of files and linked videos, stay readable offline. Full files are not kept on the device.
         runtimeCaching: [
           {
-            urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/files\/[^/]+\/thumb$/.test(url.pathname),
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/(files|api\/youtube)\/[^/]+\/thumb$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'projectbench-thumbnails',

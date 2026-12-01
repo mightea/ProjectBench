@@ -49,6 +49,9 @@ const date = z.iso.date();
 const priority = z.number().int().min(1).max(4).describe('1 = urgent, 2 = high, 3 = normal, 4 = low');
 const projectRef = z.string().min(1).describe('Project id or title. Titles are matched fuzzily.');
 
+const ITEM_NOTE =
+  'Short remark or answer, shown under the item. Markdown (bold, lists, links); a YouTube link also shows as a video preview.';
+
 const linkInput = z.object({
   url: z.string().describe('http(s) product URL'),
   shop: z.string().optional().describe('Shop name. Derived from the URL if omitted.'),
@@ -63,7 +66,7 @@ const itemInput = z.object({
   quantity: z.number().positive().optional(),
   unit: z.string().optional(),
   due_date: date.optional().describe('YYYY-MM-DD'),
-  note: z.string().optional(),
+  note: z.string().optional().describe(ITEM_NOTE),
   links: z.array(linkInput).max(20).optional(),
 });
 
@@ -431,7 +434,7 @@ export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks
         text: z.string().min(1).optional(),
         quantity: z.number().positive().nullable().optional(),
         unit: z.string().nullable().optional(),
-        note: z.string().nullable().optional(),
+        note: z.string().nullable().optional().describe(ITEM_NOTE),
       },
       annotations: UPDATE,
     },
