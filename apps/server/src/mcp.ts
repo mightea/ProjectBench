@@ -8,12 +8,19 @@ import {
   addNote,
   agenda,
   AmbiguousMatchError,
+  changeItems,
   CHECKLIST_KINDS,
   createProjectWithChecklists,
+  deleteItems,
+  deleteNote,
+  getNote,
+  type Note,
   InvalidOperationError,
   ITEM_STATES,
   MAX_UPLOAD_BYTES,
+  listNotes,
   listProjects,
+  listTags,
   NotFoundError,
   openQuestions,
   preferredLink,
@@ -26,7 +33,7 @@ import {
   searchAll,
   setItemLinks,
   shoppingList,
-  updateItem,
+  updateNote,
   updateProject,
   type Db,
   type FileStore,
@@ -58,6 +65,47 @@ const itemInput = z.object({
   due_date: date.optional().describe('YYYY-MM-DD'),
   note: z.string().optional(),
   links: z.array(linkInput).max(20).optional(),
+});
+
+/** Fields update_item and update_items share. */
+const itemChange = {
+  state: z.enum(ITEM_STATES).optional(),
+  checklist: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Checklist id, title or kind to move to, within the item's project. Created if the project has no match."),
+  order_ref: z.string().nullable().optional(),
+  paid_total: z.number().nonnegative().nullable().optional().describe('What the whole order cost. Set the same amount on every item of the order.'),
+  paid_currency: z.string().length(3).nullable().optional().describe('Defaults to CHF'),
+  expected_date: date.nullable().optional(),
+  due_date: date.nullable().optional(),
+};
+
+const toChange = ({
+  order_ref,
+  paid_total,
+  paid_currency,
+  expected_date,
+  due_date,
+  ...fields
+}: { [K in keyof typeof itemChange]?: z.infer<(typeof itemChange)[K]> } & Record<string, unknown>) => ({
+  ...fields,
+  orderRef: order_ref,
+  paidTotal: paid_total,
+  paidCurrency: paid_currency,
+  expectedDate: expected_date,
+  dueDate: due_date,
+});
+
+const noteOut = (note: Note) => ({
+  id: note.id,
+  created_at: note.createdAt,
+  updated_at: note.updatedAt,
+  source: note.source,
+  pinned: note.pinned,
+  body: note.body,
+  attachments: note.attachments.map((a) => ({ id: a.id, filename: a.filename })),
 });
 
 const toItem = ({ due_date, ...item }: z.infer<typeof itemInput>): ItemCreate => ({ ...item, dueDate: due_date });
@@ -122,6 +170,7 @@ const brief = (item: ItemWithContext) => {
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const ADDITIVE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const UPDATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 
 export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks): McpServer {
   const ctx: ServiceContext = { db, actor: 'mcp', files };
@@ -130,8 +179,9 @@ export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks
     {
       instructions:
         'ProjectBench holds personal projects with checklists (buy, clarify, todo) and notes. Refer to projects by id or title. ' +
-        'If a title is ambiguous, the tool lists candidates: pick one or ask the user. Nothing can be deleted through these tools; ' +
-        'archive a project with update_project. A project can have sub-projects (one level deep) for a self-contained part of it, ' +
+        'If a title is ambiguous, the tool lists candidates: pick one or ask the user. Items and notes can be deleted; projects and ' +
+        'checklists cannot: archive a project with update_project. Prefer marking an item done over deleting it; delete only mistakes, ' +
+        'duplicates or what the user asks to remove. A project can have sub-projects (one level deep) for a self-contained part of it, ' +
         'such as ordering a prototype: create one with create_project and parent. To attach a file from disk, call start_upload and ' +
         'send the file to the link it returns.',
     },
@@ -181,7 +231,7 @@ export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks
     'get_project',
     {
       title: 'Get project',
-      description: 'The full project as Markdown: fields, checklists with item and link ids, recent notes and attachment names.',
+      description: 'The full project as Markdown: fields, checklists with item and link ids, the latest notes with their ids and attachment names.',
       inputSchema: { project: projectRef },
       annotations: READ_ONLY,
     },
@@ -264,6 +314,17 @@ export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks
       annotations: READ_ONLY,
     },
     ({ project }) => run(() => json(openQuestions(ctx, project ? resolveProject(ctx, project).id : undefined).map(brief))),
+  );
+
+  server.registerTool(
+    'list_tags',
+    {
+      title: 'List tags',
+      description: 'Tags in use with their project counts. Reuse these instead of inventing near-duplicates.',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    () => run(() => json(listTags(ctx.db))),
   );
 
   // --- Write tools ------------------------------------------------------------
@@ -361,25 +422,50 @@ export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks
     {
       title: 'Update item',
       description:
-        'Changes a checklist item: mark it ordered or done, record an order number or delivery date, answer a clarify item in its note. ' +
-        `State is one of ${ITEM_STATES.join(', ')}; ordered only works on buy lists.`,
+        'Changes a checklist item: mark it ordered or done, record an order number or delivery date, answer a clarify item in its note, ' +
+        `or move it to another checklist or position. State is one of ${ITEM_STATES.join(', ')}; ordered only works on buy lists.`,
       inputSchema: {
         item_id: z.string().min(1),
-        state: z.enum(ITEM_STATES).optional(),
-        order_ref: z.string().nullable().optional(),
-        paid_total: z.number().nonnegative().nullable().optional().describe('What the whole order cost. Set the same amount on every item of the order.'),
-        paid_currency: z.string().length(3).nullable().optional().describe('Defaults to CHF'),
-        expected_date: date.nullable().optional(),
+        ...itemChange,
+        position: z.number().int().min(0).optional().describe('Index among the items of its (new) checklist; 0 is the top'),
         text: z.string().min(1).optional(),
         quantity: z.number().positive().nullable().optional(),
         unit: z.string().nullable().optional(),
-        due_date: date.nullable().optional(),
         note: z.string().nullable().optional(),
       },
       annotations: UPDATE,
     },
-    ({ item_id, order_ref, paid_total, paid_currency, expected_date, due_date, ...fields }) =>
-      run(() => json(updateItem(ctx, item_id, { ...fields, orderRef: order_ref, paidTotal: paid_total, paidCurrency: paid_currency, expectedDate: expected_date, dueDate: due_date }))),
+    ({ item_id, ...change }) => run(() => json(changeItems(ctx, [item_id], toChange(change))[0])),
+  );
+
+  server.registerTool(
+    'update_items',
+    {
+      title: 'Update items',
+      description:
+        'Applies the same change to several items at once, all or nothing: for example mark everything of one order as ordered with its ' +
+        'order number, total and expected date, or move items to another checklist.',
+      inputSchema: {
+        item_ids: z.array(z.string().min(1)).min(1).max(200),
+        ...itemChange,
+      },
+      annotations: UPDATE,
+    },
+    ({ item_ids, ...change }) =>
+      run(() => json(changeItems(ctx, item_ids, toChange(change)).map((i) => ({ id: i.id, text: i.text, state: i.state, checklist_id: i.checklistId })))),
+  );
+
+  server.registerTool(
+    'delete_items',
+    {
+      title: 'Delete items',
+      description:
+        'Deletes checklist items and their shop links, all or nothing. For finished items use update_item with state done instead; ' +
+        'delete only mistakes, duplicates or items the user wants gone.',
+      inputSchema: { item_ids: z.array(z.string().min(1)).min(1).max(200) },
+      annotations: DESTRUCTIVE,
+    },
+    ({ item_ids }) => run(() => json({ deleted: deleteItems(ctx, item_ids) })),
   );
 
   server.registerTool(
@@ -408,6 +494,63 @@ export function createMcpServer(db: Db, files?: FileStore, uploads?: UploadLinks
       annotations: ADDITIVE,
     },
     ({ project, body }) => run(() => json(addNote(ctx, resolveProject(ctx, project).id, { body }))),
+  );
+
+  server.registerTool(
+    'list_notes',
+    {
+      title: 'List notes',
+      description: "A project's notes in full, newest first. get_project shows only the latest 10; page back with offset.",
+      inputSchema: {
+        project: projectRef,
+        limit: z.number().int().min(1).max(100).optional().describe('Defaults to 20'),
+        offset: z.number().int().min(0).optional(),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ project, limit, offset }) => run(() => json(listNotes(ctx, resolveProject(ctx, project).id, limit ?? 20, offset ?? 0).map(noteOut))),
+  );
+
+  server.registerTool(
+    'get_note',
+    {
+      title: 'Get note',
+      description: 'One note in full, for example a note search found. Note ids are in get_project, list_notes and search.',
+      inputSchema: { note_id: z.string().min(1) },
+      annotations: READ_ONLY,
+    },
+    ({ note_id }) => run(() => json(noteOut(getNote(ctx, note_id)))),
+  );
+
+  server.registerTool(
+    'update_note',
+    {
+      title: 'Update note',
+      description: "Replaces a note's text or pins it to the top of the timeline.",
+      inputSchema: {
+        note_id: z.string().min(1),
+        body: z.string().min(1).optional().describe('Markdown. Replaces the whole note.'),
+        pinned: z.boolean().optional(),
+      },
+      annotations: UPDATE,
+    },
+    ({ note_id, ...change }) => run(() => json(noteOut(updateNote(ctx, note_id, change)))),
+  );
+
+  server.registerTool(
+    'delete_note',
+    {
+      title: 'Delete note',
+      description: "Deletes a note. Its attachments stay in the project's files.",
+      inputSchema: { note_id: z.string().min(1) },
+      annotations: DESTRUCTIVE,
+    },
+    ({ note_id }) =>
+      run(() => {
+        const { id, body } = getNote(ctx, note_id);
+        deleteNote(ctx, id);
+        return json({ deleted: { id, body } });
+      }),
   );
 
   server.registerTool(

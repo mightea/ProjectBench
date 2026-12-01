@@ -8,12 +8,13 @@ import {
   type ChecklistKind,
   type ItemCreate,
   type ItemLinksSet,
+  type ItemUpdate,
   type ProjectCreate,
   type ProjectDetail,
 } from '../schemas.ts';
 import { createChecklist, getChecklistRow, type ChecklistRow } from './checklists.ts';
 import { logActivity, type ServiceContext } from './context.ts';
-import { addItems, getItem } from './items.ts';
+import { addItems, deleteItem, getItem, updateItem } from './items.ts';
 import { insertLink } from './links.ts';
 import { createProject, getProject, touchProject } from './projects.ts';
 import { matchByName, normalizeName, resolveProject } from './resolve.ts';
@@ -150,3 +151,37 @@ export function setItemLinks(ctx: ServiceContext, itemId: string, input: ItemLin
   });
   return getItem(ctx.db, itemId);
 }
+
+/** An item change where the target checklist is named by id, title or kind, as in addItemsToProject. */
+export type ItemChange = Omit<ItemUpdate, 'checklistId'> & { checklist?: string };
+
+/**
+ * Applies one change to several items, all or nothing. A named checklist is looked up in each
+ * item's own project and created there if missing. With a position, the items keep their given
+ * order from that index on.
+ */
+export function changeItems(ctx: ServiceContext, itemIds: string[], change: ItemChange): ChecklistItem[] {
+  const { checklist, position, ...fields } = change;
+  return atomically(ctx, (tx) =>
+    unique(itemIds).map((id, index) => {
+      const current = getItem(tx.db, id);
+      const checklistId = checklist
+        ? findOrCreateChecklist(tx, getChecklistRow(tx.db, current.checklistId).projectId, checklist).checklist.id
+        : undefined;
+      return updateItem(tx, id, { ...fields, checklistId, position: position === undefined ? undefined : position + index });
+    }),
+  );
+}
+
+/** Deletes several items, all or nothing. Returns what was deleted. */
+export function deleteItems(ctx: ServiceContext, itemIds: string[]): { id: string; text: string }[] {
+  return atomically(ctx, (tx) =>
+    unique(itemIds).map((id) => {
+      const { text } = getItem(tx.db, id);
+      deleteItem(tx, id);
+      return { id, text };
+    }),
+  );
+}
+
+const unique = (ids: string[]) => [...new Set(ids)];
