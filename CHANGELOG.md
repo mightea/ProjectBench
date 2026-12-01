@@ -1,5 +1,18 @@
 # Changelog
 
+## [2026.12.0](https://github.com/mightea/ProjectBench/compare/2026.11.11...2026.12.0) (2026-12-01)
+
+
+### ✨ Features
+
+* let Claude delete, move and bulk-update items and manage notes ([#29](https://github.com/mightea/ProjectBench/issues/29)) ([1631356](https://github.com/mightea/ProjectBench/commit/16313560da917011e5753bd4c0df46c89b017913))
+* render item notes as Markdown with YouTube previews ([#28](https://github.com/mightea/ProjectBench/issues/28)) ([8717ea0](https://github.com/mightea/ProjectBench/commit/8717ea075f1100ead75cec954e1a2df49ab245eb))
+
+
+### ✏️ Miscellaneous Chores
+
+* roll calver to 2026.12.0 ([abf77f6](https://github.com/mightea/ProjectBench/commit/abf77f6732a8483a8897c09ae4f50b32a9e9d667))
+
 ## [2026.11.11](https://github.com/mightea/ProjectBench/compare/2026.11.10...2026.11.11) (2026-11-28)
 
 
