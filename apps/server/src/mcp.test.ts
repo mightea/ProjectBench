@@ -83,7 +83,7 @@ describe('MCP auth', () => {
 });
 
 describe('MCP tools', () => {
-  it('exposes the planned tools and nothing destructive', async () => {
+  it('exposes the planned tools; only item and note deletes are destructive', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -92,19 +92,28 @@ describe('MCP tools', () => {
         'add_note',
         'agenda',
         'create_project',
+        'delete_items',
+        'delete_note',
         'get_attachment',
+        'get_note',
         'get_project',
+        'list_notes',
         'list_projects',
+        'list_tags',
         'open_questions',
         'search',
         'set_item_links',
         'shopping_list',
         'start_upload',
         'update_item',
+        'update_items',
+        'update_note',
         'update_project',
       ].sort(),
     );
-    expect(tools.filter((t) => /delete/i.test(t.name))).toEqual([]);
+    const destructive = tools.filter((t) => t.annotations?.destructiveHint && !t.annotations.readOnlyHint).map((t) => t.name);
+    expect(destructive.sort()).toEqual(['delete_items', 'delete_note', 'set_item_links']);
+    expect(tools.filter((t) => /delete_(project|checklist|attachment)/.test(t.name))).toEqual([]);
   });
 
   it('answers "what do I still need to buy" after a full workflow', async () => {
@@ -151,6 +160,92 @@ describe('MCP tools', () => {
     expect(activity.every((a) => a.actor === 'mcp')).toBe(true);
     const note = db.select().from(schema.notes).where(eq(schema.notes.body, 'Decided on 2U depth')).get();
     expect(note?.source).toBe('mcp');
+  });
+
+  it('marks a whole order at once and moves items between checklists', async () => {
+    await tool('create_project', { title: 'Workbench', checklists: [{ kind: 'clarify', items: [{ text: 'Vise?' }] }] });
+    const { items } = await data('add_items', { project: 'Workbench', checklist: 'buy', items: [{ text: 'Top' }, { text: 'Legs' }, { text: 'Glue' }] });
+    const [top, legs, glue] = items;
+
+    const ordered = await data<any[]>('update_items', {
+      item_ids: [top.id, legs.id],
+      state: 'ordered',
+      order_ref: 'B-77',
+      paid_total: 120,
+      expected_date: '2099-03-01',
+    });
+    expect(ordered.map((i) => i.state)).toEqual(['ordered', 'ordered']);
+    const onOrder = await data<any[]>('shopping_list', { state: 'ordered' });
+    expect(onOrder.map((i) => [i.text, i.order_ref, i.paid_total])).toEqual([
+      ['Top', 'B-77', 120],
+      ['Legs', 'B-77', 120],
+    ]);
+
+    // Moves to an existing list by kind, to the top.
+    const moved = await data('update_item', { item_id: glue.id, checklist: 'clarify', position: 0 });
+    expect(moved.checklistId).not.toBe(top.checklistId);
+    expect((await data<any[]>('open_questions')).map((q) => q.text)).toEqual(['Glue', 'Vise?']);
+
+    // A move to a list the project lacks creates it; an unknown item rolls back the whole batch.
+    const failed = await tool('update_items', { item_ids: [top.id, 'nope'], checklist: 'Later' });
+    expect(failed.isError).toBe(true);
+    expect((await tool('get_project', { project: 'Workbench' })).text).not.toContain('### Later');
+    await data('update_items', { item_ids: [glue.id], checklist: 'Later' });
+    expect((await tool('get_project', { project: 'Workbench' })).text).toMatch(/### Later \(todo, id: \S+\)\n\n- \[ \] Glue/);
+  });
+
+  it('deletes items and notes, keeping a snapshot in the activity log', async () => {
+    await tool('create_project', { title: 'Shed' });
+    const { items } = await data('add_items', {
+      project: 'Shed',
+      checklist: 'buy',
+      items: [{ text: 'Hinges', links: [{ url: 'https://example.com/hinge', price: 4 }] }, { text: 'Hinges (dup)' }, { text: 'Paint' }],
+    });
+    const result = await data('delete_items', { item_ids: [items[0].id, items[1].id] });
+    expect(result.deleted.map((d: any) => d.text)).toEqual(['Hinges', 'Hinges (dup)']);
+    expect((await data<any[]>('shopping_list')).map((i) => i.text)).toEqual(['Paint']);
+    expect((await data<any[]>('search', { query: 'hinges' }))).toEqual([]);
+
+    const log = db.select().from(schema.activity).where(eq(schema.activity.entityId, items[0].id)).all().find((a) => a.action === 'delete');
+    expect(JSON.parse(log!.diff!)).toMatchObject({ text: 'Hinges', checklistTitle: 'To buy', links: [{ url: 'https://example.com/hinge', price: 4 }] });
+
+    expect((await tool('delete_items', { item_ids: [items[2].id, items[0].id] })).isError).toBe(true);
+    expect((await data<any[]>('shopping_list')).map((i) => i.text)).toEqual(['Paint']);
+
+    const note = await data('add_note', { project: 'Shed', body: 'Wrong project' });
+    expect((await data('delete_note', { note_id: note.id })).deleted.body).toBe('Wrong project');
+    expect((await tool('get_note', { note_id: note.id })).isError).toBe(true);
+    const noteLog = db.select().from(schema.activity).where(eq(schema.activity.entityId, note.id)).all().find((a) => a.action === 'delete');
+    expect(JSON.parse(noteLog!.diff!)).toMatchObject({ body: 'Wrong project', source: 'mcp' });
+  });
+
+  it('shows note ids, pages through older notes and edits a note', async () => {
+    await tool('create_project', { title: 'Garden' });
+    const ids: string[] = [];
+    for (let n = 1; n <= 12; n++) ids.push((await data('add_note', { project: 'Garden', body: `Note ${n}` })).id);
+
+    const markdown = (await tool('get_project', { project: 'Garden' })).text;
+    expect(markdown).toContain(`id: ${ids[11]}`);
+    expect(markdown).toContain('2 older notes not shown.');
+
+    const older = await data<any[]>('list_notes', { project: 'Garden', limit: 5, offset: 10 });
+    expect(older.map((n) => n.body)).toEqual(['Note 2', 'Note 1']);
+
+    const updated = await data('update_note', { note_id: ids[0], body: 'Note 1, fixed', pinned: true });
+    expect(updated).toMatchObject({ id: ids[0], body: 'Note 1, fixed', pinned: true });
+    expect((await data('get_note', { note_id: ids[0] })).body).toBe('Note 1, fixed');
+    expect((await data<any[]>('search', { query: 'fixed' }))[0]).toMatchObject({ entity: 'note', entityId: ids[0] });
+  });
+
+  it('lists tags in use', async () => {
+    await tool('create_project', { title: 'A', tags: ['homelab', 'garden'] });
+    await tool('create_project', { title: 'B', tags: ['homelab'] });
+    expect(await data('list_tags')).toEqual(
+      expect.arrayContaining([
+        { name: 'homelab', projects: 2 },
+        { name: 'garden', projects: 1 },
+      ]),
+    );
   });
 
   it('lists candidates for an ambiguous title instead of guessing', async () => {

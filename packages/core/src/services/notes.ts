@@ -25,7 +25,7 @@ const toNotes = (ctx: ServiceContext, rows: NoteRow[]): Note[] => {
 
 const noteTitle = (body: string) => body.split('\n', 1)[0]!.slice(0, 120);
 
-function getNote(ctx: ServiceContext, id: string): Note {
+export function getNote(ctx: ServiceContext, id: string): Note {
   const row = ctx.db.select().from(notes).where(eq(notes.id, id)).get();
   if (!row) throw new NotFoundError('Note', id);
   return toNotes(ctx, [row])[0]!;
@@ -72,20 +72,26 @@ export function deleteNote(ctx: ServiceContext, id: string): void {
     tx.delete(notes).where(eq(notes.id, id)).run();
     removeSearch(tx, 'note', id);
     touchProject(tx, ctx, current.projectId);
-    logActivity(tx, ctx, { projectId: current.projectId, entity: 'note', entityId: id, action: 'delete' });
+    const { body, pinned, source, createdAt } = current;
+    logActivity(tx, ctx, { projectId: current.projectId, entity: 'note', entityId: id, action: 'delete', diff: { body, pinned, source, createdAt } });
   });
 }
 
 /** Newest first. */
-export function listNotes(ctx: ServiceContext, projectId: string, limit = 10): Note[] {
+export function listNotes(ctx: ServiceContext, projectId: string, limit = 10, offset = 0): Note[] {
   const rows = ctx.db
     .select()
     .from(notes)
     .where(eq(notes.projectId, projectId))
     .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit)
+    .offset(offset)
     .all();
   return toNotes(ctx, rows);
+}
+
+export function countNotes(ctx: ServiceContext, projectId: string): number {
+  return ctx.db.select({ n: sql<number>`count(*)` }).from(notes).where(eq(notes.projectId, projectId)).get()?.n ?? 0;
 }
 
 /** The timeline: pinned notes first, then newest first. */

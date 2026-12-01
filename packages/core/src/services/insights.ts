@@ -3,7 +3,7 @@ import { attachments, checklistItems, checklists, projects } from '../schema.ts'
 import { normalizeTag, shopKey, shopLabel, type Agenda, type BuyGroup, type BuyOverview, type ChecklistItem, type ItemLink, type ItemWithContext, type SearchHit } from '../schemas.ts';
 import type { ServiceContext } from './context.ts';
 import { getItem } from './items.ts';
-import { listNotes } from './notes.ts';
+import { countNotes, listNotes } from './notes.ts';
 import { getProject, listProjects } from './projects.ts';
 import { tagsForProjects } from './tags.ts';
 
@@ -228,7 +228,11 @@ export function projectMarkdown(ctx: ServiceContext, projectId: string): string 
   const notes = listNotes(ctx, projectId);
   if (notes.length) {
     lines.push('', '## Recent notes');
-    for (const note of notes) lines.push('', `**${note.createdAt.slice(0, 10)}** (${note.source})`, '', note.body);
+    for (const note of notes) {
+      lines.push('', `**${note.createdAt.slice(0, 10)}** (${note.source}${note.pinned ? ', pinned' : ''}, id: ${note.id})`, '', note.body);
+    }
+    const older = countNotes(ctx, projectId) - notes.length;
+    if (older > 0) lines.push('', `${older} older ${older === 1 ? 'note' : 'notes'} not shown.`);
   }
 
   const files = ctx.db

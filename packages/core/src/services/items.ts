@@ -160,9 +160,11 @@ export function deleteItem(ctx: ServiceContext, id: string): void {
     const current = tx.select().from(checklistItems).where(eq(checklistItems.id, id)).get();
     if (!current) throw new NotFoundError('Item', id);
     const list = getChecklistRow(tx, current.checklistId);
+    // The full item and its links go to the activity log, so a deletion can be traced and undone by hand.
+    const snapshot = { ...getItem(tx, id), checklistTitle: list.title, sortKey: current.sortKey };
     tx.delete(checklistItems).where(eq(checklistItems.id, id)).run();
     removeSearch(tx, 'item', id);
     touchProject(tx, ctx, list.projectId);
-    logActivity(tx, ctx, { projectId: list.projectId, entity: 'item', entityId: id, action: 'delete', diff: { text: current.text } });
+    logActivity(tx, ctx, { projectId: list.projectId, entity: 'item', entityId: id, action: 'delete', diff: snapshot });
   });
 }
