@@ -17,17 +17,17 @@
     "better-sqlite3": "~12.11.1",
     "drizzle-orm": "^0.45.4",
     "heic-decode": "^2.1.0",
-    "hono": "^4.13.20",
-    "sharp": "^0.35.5",
-    "unpdf": "^2.2.1",
+    "hono": "^4.13.23",
+    "sharp": "^0.35.6",
+    "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@simplewebauthn/server": "14.1.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
