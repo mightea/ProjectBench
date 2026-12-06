@@ -14,10 +14,10 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@simplewebauthn/server": "14.1.0",
@@ -26,9 +26,9 @@
     "file-type": "^22.3.0",
     "fractional-indexing": "^4.0.0",
     "heic-decode": "^2.1.0",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "ulid": "^3.0.2",
-    "unpdf": "^2.2.1",
+    "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   }
 }
