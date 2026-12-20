@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.12.1](https://github.com/mightea/ProjectBench/compare/2026.12.0...2026.12.1) (2026-12-20)
+
+
+### 🐛 Bug Fixes
+
+* harden auth rate limits, body sizes and page policy ([#35](https://github.com/mightea/ProjectBench/issues/35)) ([5e0f610](https://github.com/mightea/ProjectBench/commit/5e0f6101931aff434223d14faddf0139e32a711c))
+
 ## [2026.12.0](https://github.com/mightea/ProjectBench/compare/2026.11.11...2026.12.0) (2026-12-01)
 
 
