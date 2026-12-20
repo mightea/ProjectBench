@@ -11,23 +11,23 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@projectbench/core": "workspace:*",
     "better-sqlite3": "~12.11.1",
     "drizzle-orm": "^0.45.4",
     "heic-decode": "^2.1.0",
     "hono": "^4.13.20",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "unpdf": "^2.2.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@simplewebauthn/server": "14.1.0",
-    "@types/node": "^26.6.6",
+    "@simplewebauthn/server": "14.2.1",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }
