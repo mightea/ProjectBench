@@ -154,6 +154,11 @@ async function resolveClient(ctx: ServiceContext, clientId: string, fetchMetadat
     return undefined;
   }
   if (document.client_id !== clientId || !document.redirect_uris.every(isValidRedirectUri)) return undefined;
+  // A new metadata client counts against the same cap as registered ones.
+  if (!row) {
+    pruneOAuth(ctx.db, now);
+    if ((ctx.db.select({ n: count() }).from(oauthClients).get()?.n ?? 0) >= MAX_CLIENTS) return undefined;
+  }
   const values = { name: document.client_name, redirectUris: JSON.stringify(document.redirect_uris), kind: 'cimd' as const, fetchedAt: now.toISOString() };
   ctx.db
     .insert(oauthClients)

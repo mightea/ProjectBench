@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openDb } from '@projectbench/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, SESSION_COOKIE } from './app.ts';
@@ -6,10 +9,10 @@ import { FailureLimiter } from './rate-limit.ts';
 let close: (() => void) | undefined;
 afterEach(() => close?.());
 
-function setup(limiter?: FailureLimiter) {
+function setup(limiter?: FailureLimiter, trustProxyHops?: number) {
   const handle = openDb({ filename: ':memory:' });
   close = handle.close;
-  const app = createApp({ db: handle.db, config: { secureCookies: false, webDist: '/nonexistent' }, limiter });
+  const app = createApp({ db: handle.db, config: { secureCookies: false, webDist: '/nonexistent', trustProxyHops }, limiter });
   return { app, db: handle.db };
 }
 
@@ -83,6 +86,31 @@ describe('server', () => {
     expect(blocked.headers.get('retry-after')).toBeTruthy();
   });
 
+  it('ignores X-Forwarded-For unless proxies are trusted', async () => {
+    const { app } = setup(new FailureLimiter(3, 60_000));
+    await app.request('/api/auth/setup', json({ password: 'workbench-2026' }));
+    const login = (password: string, forwarded: string) =>
+      app.request('/api/auth/login', { ...json({ password }), headers: { 'content-type': 'application/json', 'x-forwarded-for': forwarded } });
+    for (let i = 0; i < 3; i++) expect((await login('wrong-password', `10.0.0.${i}`)).status).toBe(401);
+    expect((await login('workbench-2026', '10.0.0.99')).status).toBe(429);
+  });
+
+  it('keys on the address the trusted proxy saw, not the one the client sent', async () => {
+    const { app } = setup(new FailureLimiter(3, 60_000), 1);
+    await app.request('/api/auth/setup', json({ password: 'workbench-2026' }));
+    const login = (password: string, forwarded: string) =>
+      app.request('/api/auth/login', { ...json({ password }), headers: { 'content-type': 'application/json', 'x-forwarded-for': forwarded } });
+    for (let i = 0; i < 3; i++) expect((await login('wrong-password', `spoofed-${i}, 203.0.113.7`)).status).toBe(401);
+    expect((await login('workbench-2026', 'spoofed-x, 203.0.113.7')).status).toBe(429);
+    expect((await login('workbench-2026', '198.51.100.2')).status).toBe(200);
+  });
+
+  it('refuses oversized login bodies', async () => {
+    const { app } = setup();
+    const res = await app.request('/api/auth/login', json({ password: 'x'.repeat(10_000) }));
+    expect(res.status).toBe(413);
+  });
+
   it('returns 404 JSON for unknown API routes when signed in', async () => {
     const { app } = setup();
     const res = await app.request('/api/auth/setup', json({ password: 'workbench-2026' }));
@@ -100,5 +128,21 @@ describe('csrf', () => {
       body: 'password=workbench-2026',
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('content security policy', () => {
+  it('sends a strict policy with the app page', async () => {
+    const webDist = mkdtempSync(join(tmpdir(), 'pb-web-'));
+    writeFileSync(join(webDist, 'index.html'), '<!doctype html><title>x</title>');
+    const handle = openDb({ filename: ':memory:' });
+    close = handle.close;
+    const app = createApp({ db: handle.db, config: { secureCookies: false, webDist } });
+    const res = await app.request('/projects/abc');
+    expect(res.status).toBe(200);
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(csp).toContain("object-src 'none'");
   });
 });
