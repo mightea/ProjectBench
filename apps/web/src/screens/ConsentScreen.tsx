@@ -37,7 +37,7 @@ export function ConsentScreen() {
           )}
           {info && (
             <>
-              <p className="text-sm text-ink-soft">It will be able to read and update your projects, checklists, notes and files. It can’t delete anything, and its changes appear in the activity log.</p>
+              <p className="text-sm text-ink-soft">It will be able to read and update your projects, checklists, notes and files. It can also delete checklist items and notes, but not projects, checklists or files. Its changes appear in the activity log.</p>
               <dl className="flex flex-col gap-1 rounded-xl bg-ground p-3 text-sm">
                 <dt className="text-xs font-semibold text-muted">You’ll be sent back to</dt>
                 <dd className="font-semibold break-all">{info.redirectHost}</dd>

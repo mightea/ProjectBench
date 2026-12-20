@@ -43,9 +43,29 @@ export const SESSION_COOKIE = 'pb_session';
 
 const passwordBody = z.object({ password: z.string().min(1).max(512) });
 
+/** Login and setup bodies hold one password; anything larger is refused before it is read. */
+const smallBody = bodyLimit({ maxSize: 4 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) });
+
+/** For the app's HTML pages. Files under /files set their own, stricter policy. */
+const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  // React sets inline style attributes; no inline <style> or script is needed beyond that.
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 export interface AppDeps {
   db: Db;
-  config: Pick<Config, 'secureCookies' | 'webDist'> & Partial<Pick<Config, 'filesDir' | 'publicUrl'>>;
+  config: Pick<Config, 'secureCookies' | 'webDist'> & Partial<Pick<Config, 'filesDir' | 'publicUrl' | 'trustProxyHops'>>;
   limiter?: FailureLimiter;
   /** Replaces the network fetch of OAuth client metadata in tests. */
   fetchClientMetadata?: ClientMetadataFetcher;
@@ -60,6 +80,12 @@ export function createApp({ db, config, limiter = new FailureLimiter(), fetchCli
   const publicOrigin = config.publicUrl ? new URL(config.publicUrl).origin : undefined;
 
   app.use(secureHeaders({ contentSecurityPolicy: undefined }));
+  app.use(async (c, next) => {
+    await next();
+    if (c.res.headers.get('content-type')?.startsWith('text/html') && !c.res.headers.has('content-security-policy')) {
+      c.res.headers.set('Content-Security-Policy', APP_CSP);
+    }
+  });
   // Uploads are multipart forms, which this checks. Behind a TLS proxy the server sees plain http,
   // so the browser's origin is compared by host, or with the configured public address.
   app.use(
@@ -76,9 +102,16 @@ export function createApp({ db, config, limiter = new FailureLimiter(), fetchCli
     }),
   );
 
+  // Rate limits key on the client address. X-Forwarded-For is only read when the server is told
+  // how many proxies sit in front of it: the client can put anything in the header, and each proxy
+  // appends the address it saw, so the entry `hops` from the right is the first one a proxy wrote.
+  const trustProxyHops = config.trustProxyHops ?? 0;
   const clientKey = (c: Context) => {
-    const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-    if (forwarded) return forwarded;
+    if (trustProxyHops > 0) {
+      const chain = c.req.header('x-forwarded-for')?.split(',').map((s) => s.trim()).filter(Boolean) ?? [];
+      const forwarded = chain[chain.length - trustProxyHops];
+      if (forwarded) return forwarded;
+    }
     try {
       return getConnInfo(c).remote.address ?? 'unknown';
     } catch {
@@ -130,7 +163,7 @@ export function createApp({ db, config, limiter = new FailureLimiter(), fetchCli
     }),
   );
 
-  app.post('/api/auth/setup', async (c) => {
+  app.post('/api/auth/setup', smallBody, async (c) => {
     if (hasPassword(db)) return c.json({ error: 'Password is already set' }, 409);
     const parsed = passwordBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Password is required' }, 400);
@@ -142,7 +175,7 @@ export function createApp({ db, config, limiter = new FailureLimiter(), fetchCli
     return c.json({ ok: true });
   });
 
-  app.post('/api/auth/login', async (c) => {
+  app.post('/api/auth/login', smallBody, async (c) => {
     const key = clientKey(c);
     const wait = limiter.retryAfter(key);
     if (wait > 0) {

@@ -53,6 +53,7 @@ Migrations run automatically when the server starts.
 | `PORT` | `8787` | HTTP port |
 | `PUBLIC_URL` | `http://localhost:8787` | Public address; an `https://` URL turns on Secure cookies and passkeys (a domain name, not an IP). Passkeys stop working if the domain changes |
 | `INITIAL_PASSWORD` | – | Sets the login password on first start instead of the setup screen |
+| `TRUST_PROXY_HOPS` | `0` | Number of reverse proxies in front of the server. Set it (usually `1`) behind a proxy, so login rate limits use the client's address from `X-Forwarded-For`; leave it at `0` when the port is reached directly, since clients can forge that header |
 
 ## Connecting Claude (MCP)
 

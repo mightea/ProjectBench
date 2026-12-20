@@ -21,6 +21,8 @@ export interface Config {
   webDist: string;
   migrationsDir: string;
   initialPassword?: string;
+  /** Reverse proxies in front of the server whose X-Forwarded-For entries are trusted. */
+  trustProxyHops: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -38,5 +40,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webDist: resolve(env.WEB_DIST ?? resolve(here, '../../web/dist')),
     migrationsDir: env.MIGRATIONS_DIR ?? (existsSync(bundledMigrations) ? bundledMigrations : defaultMigrationsFolder),
     initialPassword: env.INITIAL_PASSWORD || undefined,
+    trustProxyHops: parseHops(env.TRUST_PROXY_HOPS),
   };
+}
+
+function parseHops(value: string | undefined): number {
+  if (!value) return 0;
+  const hops = Number(value);
+  if (!Number.isInteger(hops) || hops < 0 || hops > 10) {
+    throw new Error(`TRUST_PROXY_HOPS must be a whole number from 0 to 10, got "${value}"`);
+  }
+  return hops;
 }

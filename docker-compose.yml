@@ -10,6 +10,8 @@ services:
       PUBLIC_URL: http://truenas.example.com:8787
       # Optional: set the password on first start instead of the setup screen
       # INITIAL_PASSWORD: change-me-please
+      # Behind a reverse proxy (TLS, a domain name): how many proxies sit in front, usually 1
+      # TRUST_PROXY_HOPS: "1"
     volumes:
       - /mnt/tank/apps/projectbench:/data
     ports:

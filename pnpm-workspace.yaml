@@ -6,3 +6,10 @@ onlyBuiltDependencies:
   - better-sqlite3
   - esbuild
   - sharp
+
+# Security fixes for vulnerable transitive dependencies (pnpm audit).
+overrides:
+  cross-spawn@<7.1.1: ^7.1.2
+  workbox-build>glob: ^14.0.9
+  minimatch@>=7.0.0 <11.0.8: ^11.0.19
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
